@@ -1,4 +1,3 @@
-import cron from 'node-cron'
 import { prisma } from '../index'
 import { scanGmail } from '../services/gmail/scanner'
 import { isGmailConnected } from '../services/gmail/auth'
@@ -9,45 +8,54 @@ import { composeMorningBrief } from '../services/morning-brief'
 import { queueOrSendNotification, drainQueue } from '../services/notification-queue'
 
 /**
- * Initialize all scheduled jobs
+ * Run all background scans ONCE at server startup.
+ *
+ * 2026-06-23 — Removed the four standing cron schedules (every 15 min, every
+ * 4h, every 6h, daily 9 AM) that kept the Neon database awake around the clock
+ * and burned the shared free-tier compute quota. The scan/brief functions are
+ * unchanged; only their trigger changed — from a wall clock to a single run at
+ * boot. The app does its work when it starts, then lets the database scale to
+ * zero while idle. Each scan is isolated so one failure doesn't abort the rest.
+ *
+ * Intended tradeoff: morning/evening briefs and the daily follow-up, missed-
+ * recurrence, and goal sweeps now fire only when the service starts, not on a
+ * wall-clock schedule.
  */
-export function initializeScheduler(): void {
-  console.log('Initializing job scheduler...')
+export async function runStartupScans(): Promise<void> {
+  console.log('Running startup scans (one-time, no cron)...')
 
-  // Gmail scan: every 4 hours
-  cron.schedule('0 */4 * * *', async () => {
-    console.log('Running scheduled Gmail scan...')
+  try {
+    console.log('Startup: Gmail scan...')
     await runGmailScan()
-  })
+  } catch (err) {
+    console.error('Startup Gmail scan failed:', err)
+  }
 
-  // Trigger check: every 6 hours (was hourly — too frequent for a lightweight app)
-  cron.schedule('0 */6 * * *', async () => {
-    console.log('Running trigger check...')
+  try {
+    console.log('Startup: trigger check...')
     await checkTriggers()
-  })
+  } catch (err) {
+    console.error('Startup trigger check failed:', err)
+  }
 
-  // Follow-up check + WAITING safety net + missed recurrence: daily at 9 AM
-  cron.schedule('0 9 * * *', async () => {
-    console.log('Running follow-up check...')
+  try {
+    console.log('Startup: follow-ups, WAITING safety net, missed recurrence, goal detection...')
     await checkFollowUps()
-    console.log('Running WAITING safety net check...')
     await checkWaitingSafety()
-    console.log('Running missed recurrence trigger check...')
     await checkMissedRecurrenceTriggers()
-    console.log('Running goal relationship detection...')
     await runGoalDetection()
-  })
+  } catch (err) {
+    console.error('Startup follow-up/recurrence/goal scans failed:', err)
+  }
 
-  // Morning/evening brief dispatcher: check every 15 minutes
-  cron.schedule('*/15 * * * *', async () => {
+  try {
+    console.log('Startup: morning/evening brief dispatch...')
     await checkAndSendBriefs()
-  })
+  } catch (err) {
+    console.error('Startup brief dispatch failed:', err)
+  }
 
-  console.log('Scheduler initialized with jobs:')
-  console.log('  - Gmail scan: every 4 hours')
-  console.log('  - Trigger check: every 6 hours')
-  console.log('  - Follow-up check + WAITING safety net + missed recurrence + goal detection: 9 AM daily')
-  console.log('  - Morning/evening brief dispatcher: every 15 minutes')
+  console.log('Startup scans complete.')
 }
 
 /**

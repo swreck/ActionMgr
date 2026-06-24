@@ -14,7 +14,7 @@ import groupsRouter from './routes/groups'
 import tuningRouter from './routes/tuning'
 import notificationsRouter from './routes/notifications'
 import promisesRouter from './routes/promises'
-import { initializeScheduler } from './jobs/scheduler'
+import { runStartupScans } from './jobs/scheduler'
 import { initPushNotifications } from './services/notifications'
 
 const app = express()
@@ -68,11 +68,14 @@ async function main() {
   // Initialize push notifications (VAPID keys)
   await initPushNotifications()
 
-  // Initialize background job scheduler
-  initializeScheduler()
-
   app.listen(port, () => {
     console.log(`Server running on port ${port}`)
+    // 2026-06-23 — Run background scans ONCE, after the server is listening, so
+    // a slow scan (Gmail + AI web checks + goal detection) can't delay the
+    // Railway healthcheck and trip a restart loop (which would re-run these
+    // scans and defeat the quota fix). No cron — the DB sleeps once these
+    // finish. Fire-and-forget; each scan handles its own errors.
+    void runStartupScans()
   })
 }
 
