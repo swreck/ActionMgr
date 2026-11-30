@@ -2,6 +2,8 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
+**DORMANT since Nov 30, 2026.** The production server on Railway is stopped and nothing runs. Read `PROJECT-STATUS.md` first: intent, status, open work, backups, and how to bring the app back.
+
 ## What this is
 
 Action Manager 1.0 — a personal PWA for tracking commitments. You speak naturally ("Call Mom before Friday"), the AI parses it into a structured action, and the app routes it to the right place and reminds you when it's actionable.
@@ -115,10 +117,10 @@ Shadow tracking uses keyword matching (not extra AI calls) in `tuning-parser.ts`
 
 Five types in `TriggerType` enum: `DATE_EXACT`, `DATE_WINDOW`, `EMAIL_REPLY`, `MANUAL_CHECK`, `WEB_CONDITION`.
 
-Scheduler (`backend/src/jobs/scheduler.ts`) runs:
-- Trigger check: every hour — fires due date triggers, checks web conditions (max once per 4h per trigger)
-- Follow-up check: 9 AM daily — nudges stale ACTIONABLE_NOW actions by urgency interval
-- Gmail scan: every 4 hours
+Scheduler (`backend/src/jobs/scheduler.ts`): since June 23, 2026 there are NO timed schedules (they kept Neon awake). `runStartupScans()` runs everything once, after the server starts listening:
+- Gmail scan; trigger check (fires due date triggers, checks web conditions at most once per 4h per trigger)
+- Follow-ups (nudges stale ACTIONABLE_NOW actions by urgency interval), WAITING safety net, missed recurrence, goal detection
+- Morning/evening brief, only if the start happens inside the 15 minutes after the brief time
 
 `needsFollowUp` is a **computed virtual field** (not stored in DB). It's calculated per-request by checking if the most recent `FOLLOW_UP_SENT` event is newer than `action.updatedAt`.
 
